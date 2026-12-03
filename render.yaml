@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: balaras-3d-gis-airspace-c2
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: AUTO_START_SIM
+        value: "true"
+      - key: SIM_RATE_HZ
+        value: "2.5"

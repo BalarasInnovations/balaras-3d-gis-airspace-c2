@@ -1,0 +1,4 @@
+# Optional PX4 SITL MAVLink bridge dependency.
+# Install when running simulator/sim_bridge.py with USE_PX4_SITL = True (or --px4).
+# On Windows, run PX4 SITL inside WSL2 or Docker forwarding UDP port 14540.
+mavsdk>=2.0.0,<4.0.0

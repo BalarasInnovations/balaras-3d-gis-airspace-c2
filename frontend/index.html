@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Balaras 3D GIS Airspace C2</title>
+  <link rel="icon" type="image/png" href="/assets/balaras-logo.png" />
+  <link
+    href="https://cesium.com/downloads/cesiumjs/releases/1.119/Build/Cesium/Widgets/widgets.css"
+    rel="stylesheet"
+  />
+  <script src="https://cesium.com/downloads/cesiumjs/releases/1.119/Build/Cesium/Cesium.js"></script>
+  <style>
+    :root {
+      --bg-deep: #060b14;
+      --panel-bg: rgba(10, 17, 30, 0.92);
+      --card-bg: rgba(17, 27, 46, 0.88);
+      --border: rgba(79, 110, 247, 0.24);
+      --border-strong: rgba(79, 110, 247, 0.45);
+      --brand-blue: #4f6ef7;
+      --cyan: #00e5ff;
+      --cyan-soft: rgba(0, 229, 255, 0.14);
+      --red: #ff3355;
+      --red-soft: rgba(255, 51, 85, 0.18);
+      --amber: #f59e0b;
+      --green: #10b981;
+      --text-primary: #e2e8f0;
+      --text-muted: #94a3b8;
+      --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: var(--sans);
+      font-size: 13px;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+    }
+
+    #mapStage {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #cesiumContainer {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    .cesium-viewer-bottom {
+      display: none !important;
+    }
+
+    /* Responsive Flex Top Bar inside #mapStage (guarantees zero overlap at any width) */
+    #mapTopBar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 58px;
+      z-index: 25;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 10px 12px;
+      pointer-events: none;
+    }
+
+    /* Top-left Tactical HUD Pill */
+    #hudHeader {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 9px 14px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 18px rgba(79, 110, 247, 0.14);
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 11px;
+      max-width: 100%;
+    }
+
+    .hud-logo-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 7px;
+      border-radius: 8px;
+      background: rgba(248, 250, 252, 0.94);
+      box-shadow: 0 2px 10px rgba(79, 110, 247, 0.28);
+      flex-shrink: 0;
+    }
+
+    .hud-logo {
+      height: 44px;
+      width: auto;
+      display: block;
+      object-fit: contain;
+    }
+
+    .hud-divider {
+      width: 1px;
+      height: 40px;
+      background: rgba(79, 110, 247, 0.35);
+      flex-shrink: 0;
+    }
+
+    .hud-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .hud-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hud-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #f8fafc;
+    }
+
+    .hud-subtitle {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--green);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    .status-pill.disconnected {
+      background: rgba(245, 158, 11, 0.16);
+      color: var(--amber);
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    /* Legend pill bottom-left */
+    #hudLegend {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      max-width: calc(100% - 28px);
+      z-index: 20;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      backdrop-filter: blur(10px);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    /* Flashing Intrusion Banner (flex sibling inside #mapTopBar -> zero overlap) */
+    #intrusionBanner {
+      pointer-events: auto;
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: rgba(127, 17, 36, 0.94);
+      border: 1.5px solid #ff4d6d;
+      box-shadow: 0 0 28px rgba(255, 51, 85, 0.55);
+      color: #fff;
+      flex: 1 1 300px;
+      max-width: 520px;
+      animation: bannerFlash 1.1s ease-in-out infinite;
+    }
+
+    #intrusionBanner.active {
+      display: flex;
+    }
+
+    @keyframes bannerFlash {
+      0%, 100% {
+        box-shadow: 0 0 18px rgba(255, 51, 85, 0.45);
+        border-color: #ff4d6d;
+      }
+      50% {
+        box-shadow: 0 0 36px rgba(255, 51, 85, 0.95);
+        border-color: #ffd1dc;
+      }
+    }
+
+    .banner-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .banner-body {
+      flex: 1;
+      line-height: 1.35;
+    }
+
+    .banner-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #ffe4e8;
+    }
+
+    .banner-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #fecdd3;
+      margin-top: 2px;
+    }
+
+    /* Right-hand Tactical C2 Sidebar */
+    #sidebar {
+      width: 380px;
+      height: 100%;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--border-strong);
+      backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      z-index: 25;
+      overflow: hidden;
+    }
+
+    .sidebar-section {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 9px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .badge-count {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--text-primary);
+    }
+
+    /* Demo Control Grid */
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .camera-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(20, 33, 56, 0.85);
+      color: var(--text-primary);
+      padding: 7px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      border-color: var(--cyan);
+      background: rgba(0, 229, 255, 0.12);
+    }
+
+    .btn.danger {
+      border-color: rgba(255, 51, 85, 0.5);
+      background: rgba(255, 51, 85, 0.16);
+      color: #ffd4dc;
+    }
+
+    .btn.danger:hover {
+      background: rgba(255, 51, 85, 0.3);
+      border-color: #ff4d6d;
+    }
+
+    .btn.active {
+      border-color: var(--cyan);
+      background: var(--cyan-soft);
+      color: var(--cyan);
+    }
+
+    .btn.audio-on {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+    }
+
+    /* Active Tracks List */
+    #tracksContainer {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 280px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .track-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--cyan);
+      border-radius: 8px;
+      padding: 9px 11px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .track-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .track-card.non-coop {
+      border-left-color: var(--red);
+    }
+
+    .track-card.breaching {
+      border-color: rgba(255, 51, 85, 0.7);
+      background: rgba(66, 15, 29, 0.65);
+      box-shadow: inset 0 0 14px rgba(255, 51, 85, 0.25);
+    }
+
+    .track-card.stale {
+      opacity: 0.55;
+    }
+
+    .track-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      gap: 6px;
+    }
+
+    .track-id {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .track-badges {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .pill {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+    }
+
+    .pill.coop {
+      background: var(--cyan-soft);
+      color: var(--cyan);
+      border: 1px solid rgba(0, 229, 255, 0.35);
+    }
+
+    .pill.non-coop {
+      background: var(--red-soft);
+      color: #ff6b81;
+      border: 1px solid rgba(255, 51, 85, 0.45);
+    }
+
+    .pill.breach {
+      background: #ff2a4a;
+      color: #fff;
+      animation: pulseBadge 1s infinite;
+    }
+
+    @keyframes pulseBadge {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .metric-label {
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+
+    .metric-val {
+      color: #f1f5f9;
+      font-weight: 600;
+    }
+
+    /* Alerts & Advisory Log */
+    #logSection {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-bottom: none;
+    }
+
+    #eventLog {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-right: 2px;
+    }
+
+    .log-entry {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-left: 3px solid var(--cyan);
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-size: 11.5px;
+      line-height: 1.35;
+    }
+
+    .log-entry.intrusion {
+      border-left-color: var(--red);
+      background: rgba(76, 12, 26, 0.55);
+    }
+
+    .log-entry.cleared {
+      border-left-color: var(--green);
+      background: rgba(10, 48, 36, 0.45);
+    }
+
+    .log-entry.caution {
+      border-left-color: var(--amber);
+    }
+
+    .log-meta {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .log-tag {
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .log-entry.intrusion .log-tag { color: #ff7088; }
+    .log-entry.cleared .log-tag { color: #34d399; }
+    .log-entry.caution .log-tag { color: #fbbf24; }
+    .log-entry.info .log-tag { color: var(--cyan); }
+
+    .empty-state {
+      color: var(--text-muted);
+      font-size: 11.5px;
+      text-align: center;
+      padding: 16px 8px;
+      border: 1px dashed rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+    }
+
+    .sidebar-brand-footer {
+      padding: 9px 14px;
+      border-top: 1px solid var(--border);
+      background: rgba(7, 13, 24, 0.94);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .footer-brand-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .footer-logo-chip {
+      background: rgba(248, 250, 252, 0.95);
+      border-radius: 5px;
+      padding: 2px 5px;
+      display: flex;
+      align-items: center;
+    }
+
+    .footer-logo {
+      height: 22px;
+      width: auto;
+      display: block;
+    }
+
+    .footer-brand-name {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #cbd5e1;
+      text-transform: uppercase;
+    }
+
+    .footer-phase-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: #8ea4ff;
+      background: rgba(79, 110, 247, 0.16);
+      border: 1px solid rgba(79, 110, 247, 0.35);
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    /* Subtle dark scrollbars */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="mapStage">
+      <div id="cesiumContainer"></div>
+
+      <div id="mapTopBar">
+        <!-- Top-Left Tactical HUD -->
+        <div id="hudHeader">
+          <div class="hud-logo-wrap">
+            <img
+              src="/assets/balaras-logo.png"
+              alt="Balaras Innovations"
+              class="hud-logo"
+            />
+          </div>
+          <div class="hud-divider"></div>
+          <div class="hud-info">
+            <div class="hud-title-row">
+              <div class="hud-title">Balaras 3D GIS Airspace C2</div>
+              <div id="wsStatus" class="status-pill disconnected">
+                <span class="status-dot"></span>
+                <span id="wsStatusText">CONNECTING</span>
+              </div>
+            </div>
+            <div class="hud-subtitle">
+              <span>HYD 17.4435°N 78.3772°E</span>
+              <span>•</span>
+              <span id="utcClock">--:--:-- UTC</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Flashing Intrusion Alert Banner -->
+        <div id="intrusionBanner" role="alert">
+          <div class="banner-icon">!</div>
+          <div class="banner-body">
+            <div class="banner-title" id="bannerTitle">INTRUSION ALERT — RESTRICTED AIRSPACE BREACH</div>
+            <div class="banner-meta" id="bannerDetails">Awaiting target telemetry...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom-Left Tactical Legend -->
+      <div id="hudLegend">
+        <div class="legend-item">
+          <span class="swatch" style="background: #00e5ff;"></span>
+          <span>Cooperative UAV</span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch" style="background: #ff3355;"></span>
+          <span>Non-Cooperative Intruder</span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch" style="background: rgba(255,42,74,0.45); border: 1px solid #ff3355;"></span>
+          <span>NFZ (0–300m AGL)</span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch" style="background: #f59e0b; border-radius: 50%;"></span>
+          <span>Raw Radar Returns</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right-Hand C2 Sidebar -->
+    <aside id="sidebar">
+      <div class="sidebar-section">
+        <div class="section-header">
+          <span class="section-title">Tactical Controls</span>
+          <span class="badge-count" id="simRateLabel">2.5 Hz</span>
+        </div>
+        <div class="controls-grid">
+          <button id="btnTriggerIntruder" class="btn danger">Trigger Intruder</button>
+          <button id="btnPauseSim" class="btn">Pause Sim</button>
+          <button id="btnToggleRaw" class="btn active">Raw Radar: ON</button>
+          <button id="btnToggleAudio" class="btn">Audio Chime: OFF</button>
+          <button id="btnResetTrails" class="btn" style="grid-column: span 2;">Reset Trails &amp; Alerts</button>
+        </div>
+        <div class="camera-row">
+          <button id="btnCamOverview" class="btn active">Overview</button>
+          <button id="btnCamFriendly" class="btn">Friendly</button>
+          <button id="btnCamIntruder" class="btn">Intruder</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-header">
+          <span class="section-title">Active Tracks (Kalman Filtered)</span>
+          <span class="badge-count" id="trackCount">0</span>
+        </div>
+        <div id="tracksContainer">
+          <div class="empty-state">Waiting for telemetry on POST /telemetry...</div>
+        </div>
+      </div>
+
+      <div class="sidebar-section" id="logSection">
+        <div class="section-header">
+          <span class="section-title">Intrusion &amp; Advisory Log</span>
+          <span class="badge-count" id="eventCount">0</span>
+        </div>
+        <div id="eventLog">
+          <div class="empty-state">No geofence events recorded yet.</div>
+        </div>
+      </div>
+
+      <div class="sidebar-brand-footer">
+        <div class="footer-brand-left">
+          <span class="footer-logo-chip">
+            <img
+              src="/assets/balaras-logo.png"
+              alt="Balaras Innovations"
+              class="footer-logo"
+            />
+          </span>
+          <span class="footer-brand-name">Balaras Innovations</span>
+        </div>
+        <span class="footer-phase-tag">C2 PHASE 1</span>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Disable Cesium Ion default token so zero Ion API requests / 401 errors occur.
+      Cesium.Ion.defaultAccessToken = "";
+
+      const CENTER_LAT = 17.4435;
+      const CENTER_LON = 78.3772;
+
+      // Custom dark-styled OpenStreetMap imagery layer (no API key required)
+      const osmProvider = new Cesium.OpenStreetMapImageryProvider({
+        url: "https://tile.openstreetmap.org/",
+      });
+      const darkOsmLayer = new Cesium.ImageryLayer(osmProvider);
+      darkOsmLayer.brightness = 0.42;
+      darkOsmLayer.contrast = 1.38;
+      darkOsmLayer.saturation = 0.24;
+      darkOsmLayer.gamma = 0.72;
+
+      const viewer = new Cesium.Viewer("cesiumContainer", {
+        baseLayer: darkOsmLayer,
+        terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+        animation: false,
+        timeline: false,
+        geocoder: false,
+        homeButton: false,
+        sceneModePicker: true,
+        baseLayerPicker: false,
+        navigationHelpButton: false,
+        fullscreenButton: false,
+        infoBox: false,
+        selectionIndicator: false,
+        shouldAnimate: true,
+        creditContainer: document.createElement("div"),
+      });
+
+      viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#050912");
+      viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#08101e");
+      viewer.scene.globe.depthTestAgainstTerrain = false;
+      if (viewer.scene.skyBox) {
+        viewer.scene.skyBox.show = false;
+      }
+
+      // Camera Overview preset facing Hyderabad NFZ at an oblique 3D angle
+      function flyOverview(duration = 1.0) {
+        state.cameraTargetTrackId = null;
+        setCameraButtonActive("btnCamOverview");
+        viewer.camera.flyTo({
+          destination: Cesium.Cartesian3.fromDegrees(CENTER_LON, CENTER_LAT - 0.0175, 1380),
+          orientation: {
+            heading: Cesium.Math.toRadians(0),
+            pitch: Cesium.Math.toRadians(-38),
+            roll: 0.0,
+          },
+          duration,
+        });
+      }
+
+      // Tactical SVG Data-URI Icons
+      const COOP_ICON_URI =
+        "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+            <circle cx="22" cy="22" r="19" fill="rgba(0,229,255,0.12)" stroke="#00e5ff" stroke-width="1.5"/>
+            <polygon points="22,6 32,31 22,25 12,31" fill="#00e5ff" stroke="#e0faff" stroke-width="1.2"/>
+          </svg>`
+        );
+
+      const INTRUDER_ICON_URI =
+        "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 46 46">
+            <circle cx="23" cy="23" r="19" fill="rgba(255,51,85,0.22)" stroke="#ff3355" stroke-width="2" stroke-dasharray="6 4"/>
+            <polygon points="23,9 35,23 23,37 11,23" fill="#ff3355" stroke="#ffe4e8" stroke-width="1.5"/>
+            <circle cx="23" cy="23" r="3.5" fill="#ffffff"/>
+          </svg>`
+        );
+
+      // Client Application State
+      const state = {
+        tracks: new Map(),           // track_id -> TrackState
+        interp: new Map(),           // track_id -> { prev, curr, updatedAtMs, dtMs, headingDeg }
+        entities: new Map(),         // track_id -> { marker, trail, dropLine, rawTrailEntities }
+        rawPointCollection: viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection()),
+        geofenceEntities: [],
+        activeAlerts: new Map(),     // `${track_id}:${geofence_id}` -> IntrusionAlert
+        eventLog: [],                // unified alert + advisory feed
+        simControl: { paused: false, rate_hz: 2.5 },
+        showRawRadar: true,
+        audioEnabled: false,
+        audioCtx: null,
+        cameraTargetTrackId: null,
+        lastUiRenderMs: 0,
+      };
+
+      // Web Audio tactical radar intrusion chime (user-gesture gated -> zero autoplay errors)
+      function playIntrusionChime() {
+        if (!state.audioEnabled) return;
+        try {
+          if (!state.audioCtx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            state.audioCtx = new AudioCtx();
+          }
+          if (state.audioCtx.state === "suspended") {
+            state.audioCtx.resume().catch(() => {});
+          }
+          const now = state.audioCtx.currentTime;
+          [0, 0.22].forEach((offset, idx) => {
+            const osc = state.audioCtx.createOscillator();
+            const gain = state.audioCtx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(idx === 0 ? 880 : 1240, now + offset);
+            gain.gain.setValueAtTime(0.001, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.14, now + offset + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.19);
+            osc.connect(gain);
+            gain.connect(state.audioCtx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.2);
+          });
+        } catch (_err) {
+          // Silently ignore audio device unavailability
+        }
+      }
+
+      // Render GeoJSON 3D Geofences
+      function renderGeofences(geojson) {
+        state.geofenceEntities.forEach((e) => viewer.entities.remove(e));
+        state.geofenceEntities = [];
+        if (!geojson || !Array.isArray(geojson.features)) return;
+
+        geojson.features.forEach((feat) => {
+          const props = feat.properties || {};
+          const ring = feat.geometry?.coordinates?.[0];
+          if (!ring || ring.length < 3) return;
+
+          const flatDegrees = [];
+          let sumLon = 0;
+          let sumLat = 0;
+          const uniqueCount = ring.length - 1;
+          for (let i = 0; i < ring.length; i++) {
+            flatDegrees.push(ring[i][0], ring[i][1]);
+            if (i < uniqueCount) {
+              sumLon += ring[i][0];
+              sumLat += ring[i][1];
+            }
+          }
+          const cLon = sumLon / Math.max(1, uniqueCount);
+          const cLat = sumLat / Math.max(1, uniqueCount);
+
+          if (props.role === "RESTRICTED") {
+            const floorM = props.floor_m ?? 0;
+            const ceilingM = props.ceiling_m ?? 300;
+            const dynamicFill = new Cesium.ColorMaterialProperty(
+              new Cesium.CallbackProperty(() => {
+                if (state.activeAlerts.size > 0) {
+                  const pulse = 0.28 + 0.14 * (0.5 + 0.5 * Math.sin(performance.now() / 180));
+                  return Cesium.Color.fromCssColorString("#ff2244").withAlpha(pulse);
+                }
+                return Cesium.Color.fromCssColorString("#ff2244").withAlpha(0.2);
+              }, false)
+            );
+
+            const polyEntity = viewer.entities.add({
+              id: `geofence-${props.geofence_id}`,
+              name: props.name || "Restricted Airspace",
+              polygon: {
+                hierarchy: Cesium.Cartesian3.fromDegreesArray(flatDegrees),
+                height: floorM,
+                extrudedHeight: ceilingM,
+                material: dynamicFill,
+                outline: true,
+                outlineColor: Cesium.Color.fromCssColorString("#ff4d6d").withAlpha(0.95),
+                outlineWidth: 2,
+              },
+            });
+
+            const labelEntity = viewer.entities.add({
+              position: Cesium.Cartesian3.fromDegrees(cLon, cLat, ceilingM + 26),
+              label: {
+                text: `RESTRICTED NFZ\n0–${ceilingM}m AGL`,
+                font: "700 12px monospace",
+                fillColor: Cesium.Color.fromCssColorString("#ffd4dc"),
+                outlineColor: Cesium.Color.fromCssColorString("#4a0715"),
+                outlineWidth: 3,
+                style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+                verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                disableDepthTestDistance: Number.POSITIVE_INFINITY,
+              },
+            });
+            state.geofenceEntities.push(polyEntity, labelEntity);
+          } else if (props.role === "AUTHORIZED_CORRIDOR") {
+            const corridorLine = viewer.entities.add({
+              id: `geofence-${props.geofence_id}`,
+              name: props.name || "Authorized Patrol Corridor",
+              polyline: {
+                positions: Cesium.Cartesian3.fromDegreesArrayHeights(
+                  ring.flatMap(([lon, lat]) => [lon, lat, 4])
+                ),
+                width: 2,
+                material: new Cesium.PolylineDashMaterialProperty({
+                  color: Cesium.Color.fromCssColorString("#00e5ff").withAlpha(0.42),
+                  dashLength: 14,
+                }),
+              },
+            });
+            state.geofenceEntities.push(corridorLine);
+          }
+        });
+      }
+
+      // Compute smooth interpolated position at 60 FPS
+      function getInterpolatedCartesian(trackId) {
+        const ip = state.interp.get(trackId);
+        if (!ip) return Cesium.Cartesian3.fromDegrees(CENTER_LON, CENTER_LAT, 50);
+        const elapsed = performance.now() - ip.updatedAtMs;
+        const duration = Math.max(150, Math.min(ip.dtMs, 1500));
+        const t = Math.max(0, Math.min(1.0, elapsed / duration));
+        const lat = ip.prev.lat + (ip.curr.lat - ip.prev.lat) * t;
+        const lon = ip.prev.lon + (ip.curr.lon - ip.prev.lon) * t;
+        const alt = ip.prev.alt + (ip.curr.alt - ip.prev.alt) * t;
+        return Cesium.Cartesian3.fromDegrees(lon, lat, Math.max(0, alt));
+      }
+
+      function getInterpolatedGroundCartesian(trackId) {
+        const ip = state.interp.get(trackId);
+        if (!ip) return Cesium.Cartesian3.fromDegrees(CENTER_LON, CENTER_LAT, 0);
+        const elapsed = performance.now() - ip.updatedAtMs;
+        const duration = Math.max(150, Math.min(ip.dtMs, 1500));
+        const t = Math.max(0, Math.min(1.0, elapsed / duration));
+        const lat = ip.prev.lat + (ip.curr.lat - ip.prev.lat) * t;
+        const lon = ip.prev.lon + (ip.curr.lon - ip.prev.lon) * t;
+        return Cesium.Cartesian3.fromDegrees(lon, lat, 0);
+      }
+
+      // Create or update Cesium entities for a track
+      function upsertTrack(track) {
+        const nowMs = performance.now();
+        const prevTrack = state.tracks.get(track.track_id);
+        const prevInterp = state.interp.get(track.track_id);
+        const nextPos = {
+          lat: track.filtered.lat,
+          lon: track.filtered.lon,
+          alt: track.filtered.alt_m,
+        };
+
+        if (!prevInterp) {
+          state.interp.set(track.track_id, {
+            prev: nextPos,
+            curr: nextPos,
+            updatedAtMs: nowMs,
+            dtMs: 400,
+            headingDeg: track.filtered.heading_deg,
+          });
+        } else {
+          // Start next segment from current visually interpolated point to prevent jumps
+          const elapsed = nowMs - prevInterp.updatedAtMs;
+          const duration = Math.max(150, Math.min(prevInterp.dtMs, 1500));
+          const t = Math.max(0, Math.min(1.0, elapsed / duration));
+          const visualPos = {
+            lat: prevInterp.prev.lat + (prevInterp.curr.lat - prevInterp.prev.lat) * t,
+            lon: prevInterp.prev.lon + (prevInterp.curr.lon - prevInterp.prev.lon) * t,
+            alt: prevInterp.prev.alt + (prevInterp.curr.alt - prevInterp.prev.alt) * t,
+          };
+          const measuredDt = Math.max(150, Math.min(elapsed, 1500));
+          state.interp.set(track.track_id, {
+            prev: visualPos,
+            curr: nextPos,
+            updatedAtMs: nowMs,
+            dtMs: 0.7 * prevInterp.dtMs + 0.3 * measuredDt,
+            headingDeg: track.filtered.heading_deg,
+          });
+        }
+
+        state.tracks.set(track.track_id, track);
+
+        const isCoop = track.track_type === "COOPERATIVE";
+        let bundle = state.entities.get(track.track_id);
+
+        if (!bundle) {
+          const marker = viewer.entities.add({
+            id: `track-${track.track_id}`,
+            position: new Cesium.CallbackProperty(
+              () => getInterpolatedCartesian(track.track_id),
+              false
+            ),
+            billboard: {
+              image: isCoop ? COOP_ICON_URI : INTRUDER_ICON_URI,
+              width: isCoop ? 34 : 38,
+              height: isCoop ? 34 : 38,
+              scale: isCoop
+                ? 1.0
+                : new Cesium.CallbackProperty(
+                    () => 1.0 + 0.24 * Math.sin(performance.now() / 160),
+                    false
+                  ),
+              rotation: isCoop
+                ? new Cesium.CallbackProperty(() => {
+                    const ip = state.interp.get(track.track_id);
+                    return ip ? -Cesium.Math.toRadians(ip.headingDeg) : 0;
+                  }, false)
+                : 0,
+              disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            },
+            label: {
+              text: new Cesium.CallbackProperty(() => {
+                const tr = state.tracks.get(track.track_id);
+                if (!tr) return track.track_id;
+                const tag = tr.in_restricted_zone ? " [BREACH]" : "";
+                return `${tr.track_id}${tag}\n${tr.filtered.alt_m.toFixed(0)}m AGL • ${tr.filtered.speed_mps.toFixed(1)} m/s`;
+              }, false),
+              font: "700 11px monospace",
+              pixelOffset: new Cesium.Cartesian2(0, -28),
+              fillColor: isCoop
+                ? Cesium.Color.fromCssColorString("#a5f3fc")
+                : Cesium.Color.fromCssColorString("#fecdd3"),
+              outlineColor: Cesium.Color.fromCssColorString("#060b14"),
+              outlineWidth: 3,
+              style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+              horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+              verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+              disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            },
+          });
+
+          const trail = viewer.entities.add({
+            id: `trail-${track.track_id}`,
+            polyline: {
+              positions: [],
+              width: isCoop ? 2.8 : 2.8,
+              material: isCoop
+                ? Cesium.Color.fromCssColorString("#00e5ff").withAlpha(0.88)
+                : new Cesium.PolylineDashMaterialProperty({
+                    color: Cesium.Color.fromCssColorString("#ff3355").withAlpha(0.95),
+                    dashLength: 14,
+                  }),
+            },
+          });
+
+          const dropLine = viewer.entities.add({
+            id: `drop-${track.track_id}`,
+            polyline: {
+              positions: new Cesium.CallbackProperty(
+                () => [
+                  getInterpolatedCartesian(track.track_id),
+                  getInterpolatedGroundCartesian(track.track_id),
+                ],
+                false
+              ),
+              width: 1.2,
+              material: (isCoop
+                ? Cesium.Color.fromCssColorString("#00e5ff")
+                : Cesium.Color.fromCssColorString("#ff3355")
+              ).withAlpha(0.4),
+            },
+          });
+
+          bundle = { marker, trail, dropLine };
+          state.entities.set(track.track_id, bundle);
+        }
+
+        // Update 3D breadcrumb trail
+        if (Array.isArray(track.breadcrumbs) && track.breadcrumbs.length >= 2) {
+          const coords = [];
+          for (const pt of track.breadcrumbs) {
+            coords.push(pt.lon, pt.lat, Math.max(0, pt.alt_m));
+          }
+          bundle.trail.polyline.positions = Cesium.Cartesian3.fromDegreesArrayHeights(coords);
+        }
+
+        // Rebuild raw radar point cloud (fast primitive collection)
+        rebuildRawRadarPoints();
+
+        // Optional follow camera
+        if (state.cameraTargetTrackId === track.track_id && prevTrack) {
+          viewer.camera.lookAt(
+            Cesium.Cartesian3.fromDegrees(
+              track.filtered.lon,
+              track.filtered.lat,
+              Math.max(0, track.filtered.alt_m)
+            ),
+            new Cesium.HeadingPitchRange(
+              Cesium.Math.toRadians(0),
+              Cesium.Math.toRadians(-35),
+              750
+            )
+          );
+          viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+        }
+      }
+
+      function rebuildRawRadarPoints() {
+        state.rawPointCollection.removeAll();
+        if (!state.showRawRadar) return;
+        for (const track of state.tracks.values()) {
+          if (track.track_type !== "NON_COOPERATIVE") continue;
+          const pts = track.raw_breadcrumbs || [];
+          for (let i = 0; i < pts.length; i++) {
+            const pt = pts[i];
+            const fade = 0.25 + 0.65 * ((i + 1) / Math.max(1, pts.length));
+            state.rawPointCollection.add({
+              position: Cesium.Cartesian3.fromDegrees(pt.lon, pt.lat, Math.max(0, pt.alt_m)),
+              pixelSize: i === pts.length - 1 ? 6 : 4,
+              color: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(fade),
+              outlineColor: Cesium.Color.BLACK.withAlpha(0.5),
+              outlineWidth: 1,
+            });
+          }
+        }
+      }
+
+      function removeTrack(trackId) {
+        state.tracks.delete(trackId);
+        state.interp.delete(trackId);
+        const bundle = state.entities.get(trackId);
+        if (bundle) {
+          viewer.entities.remove(bundle.marker);
+          viewer.entities.remove(bundle.trail);
+          viewer.entities.remove(bundle.dropLine);
+          state.entities.delete(trackId);
+        }
+        rebuildRawRadarPoints();
+      }
+
+      function clearAllTrackEntities() {
+        for (const trackId of Array.from(state.entities.keys())) {
+          removeTrack(trackId);
+        }
+        state.tracks.clear();
+        state.interp.clear();
+        state.activeAlerts.clear();
+        state.eventLog = [];
+        rebuildRawRadarPoints();
+      }
+
+      function pushLogItem(kind, tag, message, timestamp, coordsText) {
+        state.eventLog.unshift({ kind, tag, message, timestamp, coordsText });
+        if (state.eventLog.length > 80) state.eventLog.length = 80;
+      }
+
+      // Render Sidebar UI
+      function renderSidebar() {
+        // 1. Intrusion Banner
+        const banner = document.getElementById("intrusionBanner");
+        const bannerTitle = document.getElementById("bannerTitle");
+        const bannerDetails = document.getElementById("bannerDetails");
+
+        if (state.activeAlerts.size > 0) {
+          const alerts = Array.from(state.activeAlerts.values());
+          const primary = alerts[0];
+          banner.classList.add("active");
+          bannerTitle.textContent = `INTRUSION ALERT • ${primary.track_id} IN ${primary.geofence_name.toUpperCase()}`;
+          bannerDetails.textContent =
+            `POS ${primary.lat.toFixed(5)}°N, ${primary.lon.toFixed(5)}°E | ` +
+            `ALT ${primary.alt_m.toFixed(1)}m AGL | DWELL ${primary.dwell_sec.toFixed(1)}s | ` +
+            `${formatTimeUtc(primary.timestamp)}`;
+        } else {
+          banner.classList.remove("active");
+        }
+
+        // 2. Active Tracks
+        const container = document.getElementById("tracksContainer");
+        const countEl = document.getElementById("trackCount");
+        const tracksArr = Array.from(state.tracks.values()).sort((a, b) =>
+          a.track_type === b.track_type
+            ? a.track_id.localeCompare(b.track_id)
+            : a.track_type === "NON_COOPERATIVE"
+            ? -1
+            : 1
+        );
+        countEl.textContent = String(tracksArr.length);
+
+        if (tracksArr.length === 0) {
+          container.innerHTML = `<div class="empty-state">Waiting for telemetry on POST /telemetry...</div>`;
+        } else {
+          container.innerHTML = tracksArr
+            .map((tr) => {
+              const isNonCoop = tr.track_type === "NON_COOPERATIVE";
+              const cls = [
+                "track-card",
+                isNonCoop ? "non-coop" : "coop",
+                tr.in_restricted_zone && isNonCoop ? "breaching" : "",
+                tr.stale ? "stale" : "",
+              ].join(" ");
+              const breachPill =
+                tr.in_restricted_zone && isNonCoop
+                  ? `<span class="pill breach">BREACH</span>`
+                  : "";
+              const typePill = isNonCoop
+                ? `<span class="pill non-coop">NON-COOP</span>`
+                : `<span class="pill coop">COOPERATIVE</span>`;
+
+              return `
+                <div class="${cls}" data-track-id="${escapeHtml(tr.track_id)}">
+                  <div class="track-header">
+                    <span class="track-id">${escapeHtml(tr.track_id)}</span>
+                    <div class="track-badges">${breachPill}${typePill}</div>
+                  </div>
+                  <div class="telemetry-grid">
+                    <div><span class="metric-label">LAT </span><span class="metric-val">${tr.filtered.lat.toFixed(5)}°</span></div>
+                    <div><span class="metric-label">LON </span><span class="metric-val">${tr.filtered.lon.toFixed(5)}°</span></div>
+                    <div><span class="metric-label">ALT </span><span class="metric-val">${tr.filtered.alt_m.toFixed(1)} m AGL</span></div>
+                    <div><span class="metric-label">SPD </span><span class="metric-val">${tr.filtered.speed_mps.toFixed(1)} m/s</span></div>
+                    <div><span class="metric-label">HDG </span><span class="metric-val">${tr.filtered.heading_deg.toFixed(0)}°</span></div>
+                    <div><span class="metric-label">SRC </span><span class="metric-val">${escapeHtml(tr.sensor_source)}</span></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("");
+        }
+
+        // 3. Event Log
+        const logEl = document.getElementById("eventLog");
+        const eventCountEl = document.getElementById("eventCount");
+        eventCountEl.textContent = String(state.eventLog.length);
+
+        if (state.eventLog.length === 0) {
+          logEl.innerHTML = `<div class="empty-state">No geofence events recorded yet.</div>`;
+        } else {
+          logEl.innerHTML = state.eventLog
+            .slice(0, 40)
+            .map(
+              (ev) => `
+              <div class="log-entry ${ev.kind}">
+                <div class="log-meta">
+                  <span class="log-tag">${escapeHtml(ev.tag)}</span>
+                  <span>${formatTimeUtc(ev.timestamp)}</span>
+                </div>
+                <div>${escapeHtml(ev.message)}</div>
+                ${ev.coordsText ? `<div style="font-family:var(--mono);font-size:10px;color:var(--text-muted);margin-top:2px;">${escapeHtml(ev.coordsText)}</div>` : ""}
+              </div>
+            `
+            )
+            .join("");
+        }
+
+        // 4. Sim Control UI
+        const pauseBtn = document.getElementById("btnPauseSim");
+        pauseBtn.textContent = state.simControl.paused ? "Resume Sim" : "Pause Sim";
+        pauseBtn.classList.toggle("active", Boolean(state.simControl.paused));
+        document.getElementById("simRateLabel").textContent = `${Number(
+          state.simControl.rate_hz || 2.5
+        ).toFixed(1)} Hz`;
+      }
+
+      function formatTimeUtc(iso) {
+        if (!iso) return "--:--:-- UTC";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return String(iso);
+        return d.toISOString().slice(11, 19) + " UTC";
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function setCameraButtonActive(btnId) {
+        ["btnCamOverview", "btnCamFriendly", "btnCamIntruder"].forEach((id) => {
+          document.getElementById(id).classList.toggle("active", id === btnId);
+        });
+      }
+
+      function focusTrackByPredicate(predicate, btnId) {
+        for (const tr of state.tracks.values()) {
+          if (predicate(tr)) {
+            state.cameraTargetTrackId = tr.track_id;
+            setCameraButtonActive(btnId);
+            viewer.camera.flyTo({
+              destination: Cesium.Cartesian3.fromDegrees(
+                tr.filtered.lon,
+                tr.filtered.lat - 0.0055,
+                480
+              ),
+              orientation: {
+                heading: Cesium.Math.toRadians(0),
+                pitch: Cesium.Math.toRadians(-36),
+                roll: 0,
+              },
+              duration: 0.7,
+            });
+            return;
+          }
+        }
+      }
+
+      // Click on a track card to follow it
+      document.getElementById("tracksContainer").addEventListener("click", (e) => {
+        const card = e.target.closest(".track-card");
+        if (!card) return;
+        const tid = card.getAttribute("data-track-id");
+        const tr = state.tracks.get(tid);
+        if (!tr) return;
+        const btnId =
+          tr.track_type === "NON_COOPERATIVE" ? "btnCamIntruder" : "btnCamFriendly";
+        focusTrackByPredicate((item) => item.track_id === tid, btnId);
+      });
+
+      // Control Buttons
+      async function postSimControl(body) {
+        try {
+          const res = await fetch("/sim/control", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          if (res.ok) {
+            state.simControl = await res.json();
+            renderSidebar();
+          }
+        } catch (_err) {
+          // Handled by WS reconnect status
+        }
+      }
+
+      document.getElementById("btnTriggerIntruder").addEventListener("click", () => {
+        postSimControl({ trigger_intruder: true, paused: false });
+      });
+
+      document.getElementById("btnPauseSim").addEventListener("click", () => {
+        postSimControl({ paused: !state.simControl.paused });
+      });
+
+      document.getElementById("btnResetTrails").addEventListener("click", () => {
+        postSimControl({ reset_trails: true });
+      });
+
+      document.getElementById("btnToggleRaw").addEventListener("click", (e) => {
+        state.showRawRadar = !state.showRawRadar;
+        e.currentTarget.textContent = `Raw Radar: ${state.showRawRadar ? "ON" : "OFF"}`;
+        e.currentTarget.classList.toggle("active", state.showRawRadar);
+        rebuildRawRadarPoints();
+      });
+
+      document.getElementById("btnToggleAudio").addEventListener("click", (e) => {
+        state.audioEnabled = !state.audioEnabled;
+        e.currentTarget.textContent = `Audio Chime: ${state.audioEnabled ? "ON" : "OFF"}`;
+        e.currentTarget.classList.toggle("audio-on", state.audioEnabled);
+        if (state.audioEnabled) {
+          playIntrusionChime();
+        }
+      });
+
+      document.getElementById("btnCamOverview").addEventListener("click", () => flyOverview(0.8));
+      document.getElementById("btnCamFriendly").addEventListener("click", () =>
+        focusTrackByPredicate((t) => t.track_type === "COOPERATIVE", "btnCamFriendly")
+      );
+      document.getElementById("btnCamIntruder").addEventListener("click", () =>
+        focusTrackByPredicate((t) => t.track_type === "NON_COOPERATIVE", "btnCamIntruder")
+      );
+
+      // WebSocket Client with Auto-Reconnect
+      function setWsStatus(connected) {
+        const pill = document.getElementById("wsStatus");
+        const txt = document.getElementById("wsStatusText");
+        pill.classList.toggle("disconnected", !connected);
+        txt.textContent = connected ? "WS LIVE" : "RECONNECTING";
+      }
+
+      function handleWsMessage(msg) {
+        const { type, data } = msg;
+        if (type === "SNAPSHOT") {
+          clearAllTrackEntities();
+          if (data.geofences) renderGeofences(data.geofences);
+          if (data.sim_control) state.simControl = data.sim_control;
+          (data.tracks || []).forEach((tr) => upsertTrack(tr));
+          (data.active_alerts || []).forEach((al) => {
+            state.activeAlerts.set(`${al.track_id}:${al.geofence_id}`, al);
+          });
+          // Populate combined history (newest first)
+          const merged = [];
+          (data.alert_history || []).forEach((al) => {
+            merged.push({
+              kind: al.status === "EXITED" ? "cleared" : "intrusion",
+              tag: al.status === "EXITED" ? "INTRUSION CLEARED" : "INTRUSION ALERT",
+              message: al.message,
+              timestamp: al.timestamp,
+              coordsText: `${al.lat.toFixed(5)}°N, ${al.lon.toFixed(5)}°E • ${al.alt_m.toFixed(1)}m AGL`,
+            });
+          });
+          (data.advisories || []).forEach((adv) => {
+            merged.push({
+              kind: adv.severity === "CAUTION" ? "caution" : "info",
+              tag: `ADVISORY • ${adv.track_id}`,
+              message: adv.message,
+              timestamp: adv.timestamp,
+              coordsText: `${adv.lat.toFixed(5)}°N, ${adv.lon.toFixed(5)}°E • ${adv.alt_m.toFixed(1)}m AGL`,
+            });
+          });
+          merged.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+          state.eventLog = merged.slice(0, 80);
+          renderSidebar();
+          return;
+        }
+
+        if (type === "TRACK_UPDATE") {
+          upsertTrack(data);
+          renderSidebar();
+          return;
+        }
+
+        if (type === "INTRUSION_ALERT") {
+          state.activeAlerts.set(`${data.track_id}:${data.geofence_id}`, data);
+          pushLogItem(
+            "intrusion",
+            "INTRUSION ALERT",
+            data.message,
+            data.timestamp,
+            `${data.lat.toFixed(5)}°N, ${data.lon.toFixed(5)}°E • ${data.alt_m.toFixed(1)}m AGL`
+          );
+          playIntrusionChime();
+          renderSidebar();
+          return;
+        }
+
+        if (type === "INTRUSION_UPDATE") {
+          state.activeAlerts.set(`${data.track_id}:${data.geofence_id}`, data);
+          renderSidebar();
+          return;
+        }
+
+        if (type === "INTRUSION_CLEARED") {
+          state.activeAlerts.delete(`${data.track_id}:${data.geofence_id}`);
+          pushLogItem(
+            "cleared",
+            "INTRUSION CLEARED",
+            data.message,
+            data.timestamp,
+            `${data.lat.toFixed(5)}°N, ${data.lon.toFixed(5)}°E • Dwell ${Number(data.dwell_sec || 0).toFixed(1)}s`
+          );
+          renderSidebar();
+          return;
+        }
+
+        if (type === "ADVISORY_LOG") {
+          pushLogItem(
+            data.severity === "CAUTION" ? "caution" : "info",
+            `ADVISORY • ${data.track_id}`,
+            data.message,
+            data.timestamp,
+            `${data.lat.toFixed(5)}°N, ${data.lon.toFixed(5)}°E • ${data.alt_m.toFixed(1)}m AGL`
+          );
+          renderSidebar();
+          return;
+        }
+
+        if (type === "TRACK_REMOVED") {
+          removeTrack(data.track_id);
+          renderSidebar();
+          return;
+        }
+
+        if (type === "SIM_CONTROL") {
+          state.simControl = data;
+          renderSidebar();
+        }
+      }
+
+      let ws = null;
+      let reconnectTimer = null;
+
+      function connectWs() {
+        const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const url = `${proto}//${window.location.host}/ws`;
+        ws = new WebSocket(url);
+
+        ws.onopen = () => {
+          setWsStatus(true);
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            handleWsMessage(JSON.parse(event.data));
+          } catch (_err) {
+            // Ignore malformed message
+          }
+        };
+
+        ws.onclose = () => {
+          setWsStatus(false);
+          reconnectTimer = setTimeout(connectWs, 1500);
+        };
+
+        ws.onerror = () => {
+          setWsStatus(false);
+        };
+      }
+
+      // Live UTC clock
+      setInterval(() => {
+        document.getElementById("utcClock").textContent =
+          new Date().toISOString().slice(11, 19) + " UTC";
+      }, 1000);
+
+      // Initial startup: fly to Hyderabad NFZ + connect WebSocket
+      flyOverview(0.0);
+      connectWs();
+    })();
+  </script>
+</body>
+</html>
